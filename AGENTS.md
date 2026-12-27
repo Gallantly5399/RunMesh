@@ -7,6 +7,10 @@
 - **Branch isolation**: Never edit or commit directly on `main`. Before making any repository change, create and switch to a dedicated English branch named `<type>/<short-topic>` (e.g., `feat/domain-state-machine`, `chore/agents-guidelines`) and commit only on that branch.
 - **Manual merge gate**: Never merge into `main`, rebase `main`, or run `git push`. Leave merging into `main` for the repository owner to perform manually after review.
 - **Conventional Commits**: Format every commit message in English as `<type>(<scope>): <imperative lowercase summary>` (allowed types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`; subject under 72 characters, no trailing period). Keep each commit atomic (one logical change).
+- **Agent co-author trailer**: Append a blank line and the matching GitHub `Co-authored-by` trailer at the end of every agent-authored commit:
+  - Claude: `Co-authored-by: Claude <81847+claude@users.noreply.github.com>`
+  - Codex: `Co-authored-by: Codex <267193182+codex@users.noreply.github.com>`
+  - Gemini: `Co-authored-by: Gemini <200291788+gemini-code-assist@users.noreply.github.com>`
 - **Repository hygiene**: Keep credentials, `.env` files, local database files, `.console/`, `results/`, and personal hostnames or legacy local paths out of Git.
 
 ## Architecture & Go Standards
