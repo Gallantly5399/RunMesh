@@ -5,43 +5,55 @@ import (
 	"time"
 )
 
-// Platform identifies a compute backend managed by RunMesh.
+// Platform identifies a compute machine registered with RunMesh (e.g. "local",
+// "havok", "lab-node-2"). Concrete machine names are supplied at runtime via
+// configuration or backend registration rather than hardcoded in domain.
 type Platform string
 
-const (
-	PlatformAuto   Platform = "auto"
-	PlatformKaggle Platform = "kaggle"
-	PlatformJasper Platform = "jasper"
-	PlatformLocal  Platform = "local"
-	PlatformColab  Platform = "colab"
-)
+// PlatformAuto is the sole engine-level sentinel meaning "let the scheduler pick".
+const PlatformAuto Platform = "auto"
 
-// IsConcrete reports whether p names one of the registered execution backends.
-func (p Platform) IsConcrete() bool {
-	switch p {
-	case PlatformKaggle, PlatformJasper, PlatformLocal, PlatformColab:
-		return true
-	default:
-		return false
-	}
+// MaxPlatformIDLen caps concrete machine identifier length.
+const MaxPlatformIDLen = 64
+
+// IsAuto reports whether p leaves target selection to the scheduler.
+func (p Platform) IsAuto() bool {
+	return p == "" || p == PlatformAuto
 }
 
-// DisplayName returns the human-readable label for a platform.
-func (p Platform) DisplayName() string {
-	switch p {
-	case PlatformAuto:
-		return "Auto"
-	case PlatformKaggle:
-		return "Kaggle"
-	case PlatformJasper:
-		return "Jasper (havok)"
-	case PlatformLocal:
-		return "Local"
-	case PlatformColab:
-		return "Google Colab"
-	default:
-		return string(p)
+// IsValidTarget reports whether p is a syntactically valid concrete machine ID:
+// 1–64 chars, starting with [a-z0-9], containing only [a-z0-9_-], and not "auto".
+func (p Platform) IsValidTarget() bool {
+	if p == "" || p == PlatformAuto || len(p) > MaxPlatformIDLen {
+		return false
 	}
+	for i := 0; i < len(p); i++ {
+		c := p[i]
+		isAlphaNum := (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+		if i == 0 && !isAlphaNum {
+			return false
+		}
+		if !isAlphaNum && c != '-' && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// BackendKind identifies an executor driver family (for example "local", "slurm",
+// "kaggle", or "colab"). Multiple registered machines may share one BackendKind.
+type BackendKind string
+
+// Capabilities declares behavioral traits of a registered machine so lifecycle
+// and scheduling rules depend on capabilities instead of hardcoded platform names.
+type Capabilities struct {
+	ExclusiveTiming       bool // Trusted timing runs require exclusive access to the machine.
+	FreeSlotOnCollect     bool // Compute slot is freed once remote execution ends (during result collection).
+	AsyncRemoteCancel     bool // Active remote runs accept asynchronous cancel requests.
+	RetryCollectOnUnknown bool // Runs in StateUnknown may still retry artifact collection.
+	AllowCloseUnconfirmed bool // Unconfirmed runs may be closed manually by user cancellation.
+	SupportsDrive         bool // Supports mounting external cloud drive storage.
+	SupportsExternalFiles bool // Supports pre-fetching external dataset files before execution.
 }
 
 // Resource identifies the compute hardware class requested by a run.
@@ -88,7 +100,7 @@ const (
 	ResultFailed      ResultState = "failed"
 )
 
-// ConnectionState describes the current health of an execution backend.
+// ConnectionState describes the current health of a registered machine.
 type ConnectionState string
 
 const (
@@ -98,8 +110,8 @@ const (
 	ConnUnknown   ConnectionState = "unknown"
 )
 
-// MinSlurmPollMinutes is the minimum allowed status polling interval for Slurm jobs.
-const MinSlurmPollMinutes = 2
+// MinPollMinutes is the minimum allowed status polling interval for polled remote backends.
+const MinPollMinutes = 2
 
 // Options holds optional, backend-specific submission settings.
 type Options struct {
@@ -129,7 +141,9 @@ type Spec struct {
 	Options    Options  `json:"options"`
 }
 
-// Validate checks pure domain constraints on a submission Spec without performing any I/O.
+// Validate checks stateless submission invariants without consulting disk, database,
+// or the runtime machine catalog. Fleet membership and capability compatibility are
+// checked separately against the active Catalog.
 func (s Spec) Validate() error {
 	if len(s.RequestKey) < 1 || len(s.RequestKey) > 180 {
 		return Invalidf("requestKey must be between 1 and 180 characters")
@@ -140,24 +154,24 @@ func (s Spec) Validate() error {
 	if s.Resource != ResourceCPU && s.Resource != ResourceGPU {
 		return Invalidf("resource must be cpu or gpu")
 	}
-	if s.Platform != "" && s.Platform != PlatformAuto {
-		if !s.Platform.IsConcrete() {
-			return Invalidf("unknown platform %q", s.Platform)
+	if !s.Platform.IsAuto() {
+		if !s.Platform.IsValidTarget() {
+			return Invalidf("invalid platform identifier %q", s.Platform)
 		}
 		if !s.Timing {
 			return Invalidf("only trusted timing runs may pin a specific platform")
 		}
 	}
 	for _, p := range s.Options.Platforms {
-		if !p.IsConcrete() {
-			return Invalidf("unknown platform %q in options.platforms", p)
+		if !p.IsValidTarget() {
+			return Invalidf("invalid platform identifier %q in options.platforms", p)
 		}
 	}
 	if s.Options.Accelerator != "" {
 		return Invalidf("accelerator is assigned automatically by the scheduler")
 	}
-	if s.Options.PollMinutes != 0 && s.Options.PollMinutes < MinSlurmPollMinutes {
-		return Invalidf("pollMinutes must be at least %d", MinSlurmPollMinutes)
+	if s.Options.PollMinutes != 0 && s.Options.PollMinutes < MinPollMinutes {
+		return Invalidf("pollMinutes must be at least %d", MinPollMinutes)
 	}
 	return nil
 }
@@ -178,7 +192,7 @@ type Artifact struct {
 	Hash string `json:"sha256"`
 }
 
-// Connection describes the live status of a compute backend for the console API.
+// Connection describes the live status of a compute machine for the console API.
 type Connection struct {
 	Platform       Platform        `json:"platform"`
 	State          ConnectionState `json:"state"`

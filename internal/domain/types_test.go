@@ -32,25 +32,32 @@ func TestTypedErrorUnwrapping(t *testing.T) {
 
 func TestPlatformHelpers(t *testing.T) {
 	tests := []struct {
-		platform domain.Platform
-		concrete bool
-		label    string
+		name   string
+		p      domain.Platform
+		auto   bool
+		target bool
 	}{
-		{domain.PlatformAuto, false, "Auto"},
-		{domain.PlatformKaggle, true, "Kaggle"},
-		{domain.PlatformJasper, true, "Jasper (havok)"},
-		{domain.PlatformLocal, true, "Local"},
-		{domain.PlatformColab, true, "Google Colab"},
-		{domain.Platform("custom"), false, "custom"},
+		{"empty defaults to auto", "", true, false},
+		{"explicit auto", domain.PlatformAuto, true, false},
+		{"simple lowercase name", "local", false, true},
+		{"hyphen and digit name", "lab-node-2", false, true},
+		{"underscore name", "aws_a100_01", false, true},
+		{"uppercase rejected", "Local", false, false},
+		{"leading hyphen rejected", "-node1", false, false},
+		{"leading underscore rejected", "_node1", false, false},
+		{"space rejected", "lab node", false, false},
+		{"slash rejected", "lab/node", false, false},
+		{"max length accepted", domain.Platform(strings.Repeat("a", domain.MaxPlatformIDLen)), false, true},
+		{"overlong rejected", domain.Platform(strings.Repeat("a", domain.MaxPlatformIDLen+1)), false, false},
 	}
 
 	for _, tt := range tests {
-		t.Run(string(tt.platform), func(t *testing.T) {
-			if got := tt.platform.IsConcrete(); got != tt.concrete {
-				t.Errorf("IsConcrete() = %v, want %v", got, tt.concrete)
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.p.IsAuto(); got != tt.auto {
+				t.Errorf("IsAuto() = %v, want %v", got, tt.auto)
 			}
-			if got := tt.platform.DisplayName(); got != tt.label {
-				t.Errorf("DisplayName() = %q, want %q", got, tt.label)
+			if got := tt.p.IsValidTarget(); got != tt.target {
+				t.Errorf("IsValidTarget() = %v, want %v", got, tt.target)
 			}
 		})
 	}
@@ -80,18 +87,18 @@ func TestSpecValidate(t *testing.T) {
 			wantErr: nil,
 		},
 		{
-			name: "valid pinned GPU timing spec",
+			name: "valid pinned GPU timing spec with arbitrary registered machine ID",
 			mutate: func(s *domain.Spec) {
 				s.Resource = domain.ResourceGPU
 				s.Timing = true
-				s.Platform = domain.PlatformColab
+				s.Platform = "lab-gpu-2"
 			},
 			wantErr: nil,
 		},
 		{
-			name: "valid platform allow-list",
+			name: "valid platform allow-list with extensible machine IDs",
 			mutate: func(s *domain.Spec) {
-				s.Options.Platforms = []domain.Platform{domain.PlatformKaggle, domain.PlatformLocal}
+				s.Options.Platforms = []domain.Platform{"kaggle", "runpod-a100"}
 			},
 			wantErr: nil,
 		},
@@ -123,23 +130,23 @@ func TestSpecValidate(t *testing.T) {
 		{
 			name: "pinning platform without timing rejected",
 			mutate: func(s *domain.Spec) {
-				s.Platform = domain.PlatformKaggle
+				s.Platform = "kaggle"
 				s.Timing = false
 			},
 			wantErr: domain.ErrInvalidInput,
 		},
 		{
-			name: "unknown pinned platform rejected",
+			name: "invalid pinned platform syntax rejected",
 			mutate: func(s *domain.Spec) {
 				s.Timing = true
-				s.Platform = domain.Platform("mars")
+				s.Platform = "Invalid Host!"
 			},
 			wantErr: domain.ErrInvalidInput,
 		},
 		{
-			name: "unknown platform in allow-list rejected",
+			name: "auto inside platform allow-list rejected",
 			mutate: func(s *domain.Spec) {
-				s.Options.Platforms = []domain.Platform{domain.PlatformLocal, domain.Platform("unknown")}
+				s.Options.Platforms = []domain.Platform{"local", domain.PlatformAuto}
 			},
 			wantErr: domain.ErrInvalidInput,
 		},
