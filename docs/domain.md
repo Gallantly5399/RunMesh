@@ -43,3 +43,7 @@ Remote execution (`RunState`) and local artifact collection (`ResultState`) are 
 ### Two-Stage Submission Validation
 1. **Stateless domain validation (`Spec.Validate()`)**: Enforces syntax and platform-agnostic invariants (`RequestKey` length 1–180, non-blank `Experiment`/`Title`, `Resource` in `{cpu, gpu}`, pinning restricted to trusted timing runs, valid target syntax `[a-z0-9][a-z0-9_-]{0,63}`, empty `Options.Accelerator`, `Options.PollMinutes >= MinPollMinutes`).
 2. **Catalog-aware validation (in `Catalog` / admission)**: Verifies that pinned or allow-listed machine IDs exist in the active registered fleet and satisfy required `Capabilities`.
+
+## 3. Minimal `Run` Aggregate (`run.go`)
+
+For the initial vertical slice, `Run` carries only the active fields needed end-to-end (`ID`, `Experiment`, `Title`, `ResearchID`, `Platform`, `Resource`, `Timing`, `State`, `Result`, `Events`, `Logs`, plus store-managed `RowVersion` and audit timestamps). All methods use pointer receivers (`*Run`) consistently, capping timelines at `MaxEvents` (150) and captured output at `MaxLogs` (50). Additional lifecycle fields are added incrementally as remote backends are integrated.
