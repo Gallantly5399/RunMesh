@@ -1,0 +1,22 @@
+# RunMesh Agent Guidelines
+
+## Language Policy
+- Write all repository content in English: code, identifiers, comments, logs, API error messages, UI text, documentation, branch names, and Git commit messages.
+
+## Git Workflow & Commit Convention
+- **Branch isolation**: Never edit or commit directly on `main`. Before making any repository change, create and switch to a dedicated English branch named `<type>/<short-topic>` (e.g., `feat/domain-state-machine`, `chore/agents-guidelines`) and commit only on that branch.
+- **Manual merge gate**: Never merge into `main`, rebase `main`, or run `git push`. Leave merging into `main` for the repository owner to perform manually after review.
+- **Conventional Commits**: Format every commit message in English as `<type>(<scope>): <imperative lowercase summary>` (allowed types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`; subject under 72 characters, no trailing period). Keep each commit atomic (one logical change).
+- **Repository hygiene**: Keep credentials, `.env` files, local database files, `.console/`, `results/`, and personal hostnames or legacy local paths out of Git.
+
+## Architecture & Go Standards
+- **Package boundaries**: Keep `cmd/runmesh` thin (flags, wiring, graceful shutdown). Keep `internal/domain` free of third-party, database, HTTP, or OS I/O dependencies. Isolate each execution backend (`local`, `slurm`, `kaggle`, `colab`) under `internal/executor/` behind a shared interface.
+- **Error handling**: Wrap errors with `%w` to preserve error chains; inspect errors with `errors.Is` and `errors.As`. Handle every returned error explicitly.
+- **Concurrency & context**: Pass `context.Context` as the first argument across I/O, database, and background loops. Keep method receiver types consistent per type, and pass structs containing `sync.Mutex` or `sync.WaitGroup` by pointer only.
+- **Testing**: Write colocated table-driven tests (`t.Run`) in `*_test.go`. Inject interfaces and fakes at external boundaries (CLI, SSH, Docker, clock).
+
+## Verification Gate
+Before finishing any Go change or committing on a branch:
+1. Run `go vet ./...` with zero warnings.
+2. Run `go test -race ./...` with all tests passing.
+3. Verify `git status` and `git diff` contain only intended, English-only changes on a non-`main` branch.
