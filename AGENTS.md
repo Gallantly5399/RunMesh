@@ -24,3 +24,10 @@ Before finishing any Go change or committing on a branch:
 1. Run `go vet ./...` with zero warnings.
 2. Run `go test -race ./...` with all tests passing.
 3. Verify `git status` and `git diff` contain only intended, English-only changes on a non-`main` branch.
+
+## Documentation (Diátaxis)
+Organize repository documentation by Diátaxis quadrant (create each file only when its content exists):
+- **Tutorial / Quick Start**: `README.md` (end-to-end onboarding).
+- **Explanation**: `docs/design.md` (architecture, module boundaries, invariants, and trade-offs; update whenever a module is added or redesigned).
+- **Reference**: `docs/reference.md` (HTTP API, CLI flags, and configuration contracts).
+- **How-to Guides**: `docs/how-to.md` (task-oriented operational procedures such as deployment, SSH setup, and backup/restore).
