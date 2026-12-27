@@ -26,8 +26,8 @@ Before finishing any Go change or committing on a branch:
 3. Verify `git status` and `git diff` contain only intended, English-only changes on a non-`main` branch.
 
 ## Documentation (Diátaxis)
-Organize repository documentation by Diátaxis quadrant (create each file only when its content exists):
-- **Tutorial / Quick Start**: `README.md` (end-to-end onboarding).
-- **Explanation**: `docs/design.md` (architecture, module boundaries, invariants, and trade-offs; update whenever a module is added or redesigned).
-- **Reference**: `docs/reference.md` (HTTP API, CLI flags, and configuration contracts).
-- **How-to Guides**: `docs/how-to.md` (task-oriented operational procedures such as deployment, SSH setup, and backup/restore).
+Use a flat `docs/<topic>.md` layout with a `docs/README.md` index grouped by Diátaxis quadrant (create each file only when its content exists; introduce a subdirectory only when a topic grows into a multi-file series):
+- **Tutorial / Quick Start**: root `README.md` (end-to-end onboarding).
+- **Explanation**: focused architecture and module design docs such as `docs/architecture.md`, `docs/domain.md`, `docs/storage.md`, `docs/scheduler.md` (update whenever a module is added or redesigned).
+- **Reference**: `docs/api.md`, `docs/config.md` (HTTP API, CLI flags, and configuration contracts).
+- **How-to Guides**: task-oriented operational guides such as `docs/docker.md` and `docs/backends.md`.
