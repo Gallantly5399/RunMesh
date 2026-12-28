@@ -257,10 +257,19 @@ body {
 
 .meta-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
-  padding-bottom: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px 16px;
+  padding-bottom: 12px;
   border-bottom: 1px solid #e5e7eb;
+}
+
+.meta-grid > div {
+  min-width: 0;
+}
+
+.meta-grid .mono {
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .event-list {
