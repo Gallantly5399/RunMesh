@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/Gallantly5399/runmesh/internal/api"
@@ -66,6 +68,7 @@ func TestEndToEndSubmitAndFetchRun(t *testing.T) {
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/api/runs", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "http://127.0.0.1:5173")
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("POST /api/runs = %d (%s), want 202", rec.Code, rec.Body.String())
@@ -111,5 +114,32 @@ func TestEndToEndSubmitAndFetchRun(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid spec = %d, want 422", rec.Code)
+	}
+}
+
+func TestWebFSAndOriginGuard(t *testing.T) {
+	st := store.NewMemoryStore()
+	sched := scheduler.New(st, local.New("local", "python3"))
+	web := fstest.MapFS{
+		"index.html": {Data: []byte("<!doctype html><title>RunMesh</title>")},
+	}
+	handler := api.NewServer(st, sched, api.WithWebFS(web)).Handler()
+
+	// Root serves static index.html.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "RunMesh") {
+		t.Fatalf("GET / = %d (%q), want 200 with RunMesh HTML", rec.Code, rec.Body.String())
+	}
+
+	// Cross-site POST Origin is rejected with 403.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/api/runs", bytes.NewBufferString(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://evil.example")
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-site POST Origin = %d, want 403", rec.Code)
 	}
 }

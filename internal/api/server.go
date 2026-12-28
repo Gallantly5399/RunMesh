@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/Gallantly5399/runmesh/internal/domain"
@@ -23,15 +25,30 @@ type RunSubmitter interface {
 	Submit(ctx context.Context, spec domain.Spec) (string, error)
 }
 
-// Server exposes the RunMesh HTTP API.
+// Option configures optional Server features.
+type Option func(*Server)
+
+// WithWebFS enables serving a built frontend bundle at "/".
+func WithWebFS(fsys fs.FS) Option {
+	return func(s *Server) {
+		s.webFS = fsys
+	}
+}
+
+// Server exposes the RunMesh HTTP API and optional web console assets.
 type Server struct {
 	reader    RunReader
 	submitter RunSubmitter
+	webFS     fs.FS
 }
 
 // NewServer constructs an HTTP API server backed by RunReader and RunSubmitter.
-func NewServer(reader RunReader, submitter RunSubmitter) *Server {
-	return &Server{reader: reader, submitter: submitter}
+func NewServer(reader RunReader, submitter RunSubmitter, opts ...Option) *Server {
+	s := &Server{reader: reader, submitter: submitter}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Handler returns the configured HTTP handler with localhost-only security middleware.
@@ -41,6 +58,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/runs", s.handleSubmitRun)
 	mux.HandleFunc("GET /api/runs", s.handleListRuns)
 	mux.HandleFunc("GET /api/runs/{id}", s.handleGetRun)
+	if s.webFS != nil {
+		mux.Handle("/", http.FileServer(http.FS(s.webFS)))
+	}
 	return localhostGuard(mux)
 }
 
@@ -93,19 +113,32 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, run)
 }
 
+func isLocalHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
 func localhostGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := r.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		if host != "localhost" && host != "127.0.0.1" && host != "::1" {
+		if !isLocalHost(r.Host) {
 			writeError(w, http.StatusForbidden, "localhost access only")
 			return
 		}
-		if r.Method == http.MethodPost && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			writeError(w, http.StatusUnsupportedMediaType, "content type must be application/json")
-			return
+		if r.Method == http.MethodPost {
+			if origin := r.Header.Get("Origin"); origin != "" {
+				u, err := url.Parse(origin)
+				if err != nil || u.Scheme != "http" || !isLocalHost(u.Host) {
+					writeError(w, http.StatusForbidden, "origin not allowed")
+					return
+				}
+			}
+			if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+				writeError(w, http.StatusUnsupportedMediaType, "content type must be application/json")
+				return
+			}
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -23,13 +24,23 @@ import (
 func main() {
 	port := flag.Int("port", 8080, "localhost HTTP port")
 	python := flag.String("python", "python3", "Python binary used by the local runner")
+	webDir := flag.String("web-dir", filepath.Join("frontend", "dist"), "directory containing built frontend assets")
 	flag.Parse()
 
 	memStore := store.NewMemoryStore()
 	localRunner := local.New("local", *python)
 	sched := scheduler.New(memStore, localRunner)
+
+	var serverOpts []api.Option
+	if info, err := os.Stat(filepath.Join(*webDir, "index.html")); err == nil && !info.IsDir() {
+		serverOpts = append(serverOpts, api.WithWebFS(os.DirFS(*webDir)))
+		log.Printf("Serving web console from %s", *webDir)
+	} else {
+		log.Printf("Web console assets not found at %s (run \"cd frontend && npm run build\" or \"npm run dev\")", *webDir)
+	}
+
 	srv := &http.Server{
-		Handler:           api.NewServer(memStore, sched).Handler(),
+		Handler:           api.NewServer(memStore, sched, serverOpts...).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
