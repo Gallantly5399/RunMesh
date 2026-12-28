@@ -13,6 +13,12 @@ body {
   margin: 0;
 }
 
+button,
+input,
+select {
+  font-family: inherit;
+}
+
 .page {
   max-width: 1120px;
   margin: 0 auto;
@@ -220,6 +226,18 @@ body {
 .run-row-active {
   border-color: #2563eb;
   background: #eff6ff;
+}
+
+.run-main {
+  min-width: 0;
+}
+
+.run-meta {
+  display: grid;
+  grid-template-columns: 21ch 14ch auto;
+  gap: 8px;
+  align-items: baseline;
+  margin-top: 3px;
 }
 
 .badge {

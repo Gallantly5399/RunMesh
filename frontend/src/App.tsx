@@ -168,10 +168,14 @@ export function App() {
                     className={`run-row ${r.id === selectedID ? "run-row-active" : ""}`}
                     onClick={() => setSelectedID(r.id)}
                   >
-                    <div>
-                      <strong>{r.experiment}</strong> · {r.title}
-                      <div className="muted small">
-                        {r.id} · platform: {r.platform} · resource: {(r.resource ?? "cpu").toUpperCase()}
+                    <div className="run-main">
+                      <div>
+                        <strong>{r.experiment}</strong> · {r.title}
+                      </div>
+                      <div className="run-meta muted small">
+                        <span className="mono">{r.id}</span>
+                        <span>platform: {r.platform}</span>
+                        <span>resource: {(r.resource ?? "cpu").toUpperCase()}</span>
                       </div>
                     </div>
                     <span className={`badge badge-${r.state}`}>{r.state}</span>
