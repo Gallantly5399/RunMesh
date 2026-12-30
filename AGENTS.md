@@ -5,7 +5,7 @@
 
 ## Git Workflow & Commit Convention
 - **Branch isolation**: Never edit or commit directly on `main`. Before making any repository change, create and switch to a dedicated English branch named `<type>/<short-topic>` (e.g., `feat/domain-state-machine`, `chore/agents-guidelines`) and commit only on that branch.
-- **Manual merge gate**: Never merge into `main`, rebase `main`, or run `git push`. Leave merging into `main` for the repository owner to perform manually after review.
+- **Pull request gate**: Push only the current non-`main` topic branch, and open a pull request against `main` once the verification gate passes. Never push to `main`, force-push, merge a pull request, or enable auto-merge. The repository owner reviews and merges every pull request.
 - **Conventional Commits**: Format every commit message in English as `<type>(<scope>): <imperative lowercase summary>` (allowed types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`; subject under 72 characters, no trailing period). Keep each commit atomic (one logical change).
 - **Agent co-author trailer**: Append a blank line and the matching GitHub `Co-authored-by` trailer at the end of every agent-authored commit:
   - Claude: `Co-authored-by: Claude <81847+claude@users.noreply.github.com>`
