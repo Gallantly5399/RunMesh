@@ -30,6 +30,9 @@ func newTestDatabase(t *testing.T) *testDatabase {
 	t.Helper()
 	baseURL := os.Getenv(testDatabaseEnv)
 	if baseURL == "" {
+		if ci := os.Getenv("CI"); ci == "true" {
+			t.Fatalf("%s must be set in CI", testDatabaseEnv)
+		}
 		t.Skipf("%s is not set", testDatabaseEnv)
 	}
 
