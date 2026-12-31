@@ -3,6 +3,7 @@ package scheduler_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -94,5 +95,48 @@ func TestSchedulerDispatchesSuccessAndFailure(t *testing.T) {
 				t.Errorf("Logs = %q, want [step ok]", got.Logs)
 			}
 		})
+	}
+}
+
+func TestSchedulerDispatchesQueuedRunsOldestFirst(t *testing.T) {
+	st := store.NewMemoryStore()
+	want := []string{"id-1", "id-2", "id-3"}
+	for _, id := range want {
+		spec := domain.Spec{RequestKey: "req-" + id, Experiment: "EXP-1", Title: "Test", Resource: domain.ResourceCPU}
+		if _, err := st.CreateRun(context.Background(), spec, domain.NewQueuedRun(id, spec, time.Now())); err != nil {
+			t.Fatalf("CreateRun(%s) error = %v", id, err)
+		}
+	}
+
+	dispatched := make(chan string, len(want))
+	sched := scheduler.New(st, fakeRunner{
+		platform: "local",
+		fn: func(_ context.Context, run domain.Run, _ domain.Spec) (executor.Output, error) {
+			dispatched <- run.ID
+			return executor.Output{}, nil
+		},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		sched.Start(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-loopDone
+	}()
+
+	var got []string
+	for range want {
+		select {
+		case id := <-dispatched:
+			got = append(got, id)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out after dispatching %v, want %v", got, want)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("dispatch order = %v, want %v", got, want)
 	}
 }

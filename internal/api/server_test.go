@@ -143,3 +143,31 @@ func TestWebFSAndOriginGuard(t *testing.T) {
 		t.Fatalf("cross-site POST Origin = %d, want 403", rec.Code)
 	}
 }
+
+// limitRecorder is a RunReader that remembers the limit passed to ListRuns.
+type limitRecorder struct {
+	*store.MemoryStore
+	limit int
+}
+
+func (r *limitRecorder) ListRuns(ctx context.Context, limit int) ([]domain.Run, error) {
+	r.limit = limit
+	return r.MemoryStore.ListRuns(ctx, limit)
+}
+
+func TestListRunsLimitsAndEncodesEmptyList(t *testing.T) {
+	reader := &limitRecorder{MemoryStore: store.NewMemoryStore()}
+	handler := api.NewServer(reader, nil).Handler()
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/api/runs", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/runs = %d, want 200", rec.Code)
+	}
+	if reader.limit != 200 {
+		t.Errorf("ListRuns() limit = %d, want 200", reader.limit)
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"runs":[]}` {
+		t.Errorf("body = %s, want {\"runs\":[]}", got)
+	}
+}

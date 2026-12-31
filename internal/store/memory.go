@@ -73,14 +73,31 @@ func (s *MemoryStore) GetRun(_ context.Context, id string) (domain.Run, domain.S
 	return cloneRun(rec.run), rec.spec, nil
 }
 
-// ListRuns returns all runs ordered newest-first.
-func (s *MemoryStore) ListRuns(_ context.Context) ([]domain.Run, error) {
+// ListRuns returns at most limit runs ordered newest-first.
+func (s *MemoryStore) ListRuns(_ context.Context, limit int) ([]domain.Run, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	out := make([]domain.Run, 0, len(s.order))
-	for i := len(s.order) - 1; i >= 0; i-- {
-		out = append(out, cloneRun(s.byID[s.order[i]].run))
+	out := make([]domain.Run, 0)
+	for _, v := range slices.Backward(s.order) {
+		if len(out) >= limit {
+			break
+		}
+		out = append(out, cloneRun(s.byID[v].run))
+	}
+	return out, nil
+}
+
+// ListQueued returns all queued runs ordered oldest-first (FIFO).
+func (s *MemoryStore) ListQueued(_ context.Context) ([]domain.Run, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := make([]domain.Run, 0)
+	for _, id := range s.order {
+		if s.byID[id].run.State == domain.StateQueued {
+			out = append(out, cloneRun(s.byID[id].run))
+		}
 	}
 	return out, nil
 }

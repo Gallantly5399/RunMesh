@@ -14,10 +14,13 @@ import (
 	"github.com/Gallantly5399/runmesh/internal/domain"
 )
 
+// maxListedRuns caps how many runs GET /api/runs returns.
+const maxListedRuns = 200
+
 // RunReader reads persisted runs for API queries.
 type RunReader interface {
 	GetRun(ctx context.Context, id string) (domain.Run, domain.Spec, error)
-	ListRuns(ctx context.Context) ([]domain.Run, error)
+	ListRuns(ctx context.Context, limit int) ([]domain.Run, error)
 }
 
 // RunSubmitter validates and enqueues new experiment submissions.
@@ -90,7 +93,7 @@ func (s *Server) handleSubmitRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
-	runs, err := s.reader.ListRuns(r.Context())
+	runs, err := s.reader.ListRuns(r.Context(), maxListedRuns)
 	if err != nil {
 		log.Printf("api: list runs failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "failed to list runs")
