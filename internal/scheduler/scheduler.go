@@ -16,7 +16,7 @@ import (
 type RunStore interface {
 	CreateRun(ctx context.Context, spec domain.Spec, run domain.Run) (string, error)
 	GetRun(ctx context.Context, id string) (domain.Run, domain.Spec, error)
-	ListRuns(ctx context.Context) ([]domain.Run, error)
+	ListQueued(ctx context.Context) ([]domain.Run, error)
 	UpdateRunCAS(ctx context.Context, run domain.Run) (domain.Run, error)
 }
 
@@ -81,19 +81,17 @@ func (s *Scheduler) notify() {
 }
 
 func (s *Scheduler) drain(ctx context.Context) {
-	runs, err := s.store.ListRuns(ctx)
+	runs, err := s.store.ListQueued(ctx)
 	if err != nil {
-		log.Printf("scheduler: list runs failed: %v", err)
+		log.Printf("scheduler: list queued failed: %v", err)
 		return
 	}
-	// ListRuns returns newest-first; iterate backwards to dispatch FIFO.
-	for i := len(runs) - 1; i >= 0; i-- {
+
+	for _, run := range runs {
 		if ctx.Err() != nil {
 			return
 		}
-		if runs[i].State == domain.StateQueued {
-			s.dispatchOne(ctx, runs[i].ID)
-		}
+		s.dispatchOne(ctx, run.ID)
 	}
 }
 

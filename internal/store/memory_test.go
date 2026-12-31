@@ -1,70 +1,40 @@
 package store_test
 
 import (
-	"context"
-	"errors"
 	"testing"
-	"time"
 
 	"github.com/Gallantly5399/runmesh/internal/domain"
 	"github.com/Gallantly5399/runmesh/internal/store"
 )
 
-func TestMemoryStoreIdempotencyAndCAS(t *testing.T) {
-	ctx := context.Background()
-	now := time.Date(2026, 12, 28, 2, 0, 0, 0, time.UTC)
+func TestMemoryStoreContract(t *testing.T) {
+	t.Run("create and get", func(t *testing.T) {
+		testCreateAndGet(t, func(*testing.T) createGetStore { return store.NewMemoryStore() })
+	})
+	t.Run("queue", func(t *testing.T) {
+		testQueue(t, func(*testing.T) queueStore { return store.NewMemoryStore() })
+	})
+	t.Run("list runs", func(t *testing.T) {
+		testListRuns(t, func(*testing.T) listStore { return store.NewMemoryStore() })
+	})
+}
+
+func TestMemoryStoreReturnsCopies(t *testing.T) {
 	st := store.NewMemoryStore()
-
-	spec := domain.Spec{
-		RequestKey: "req-1",
-		Experiment: "EXP-1",
-		Title:      "First run",
-		Resource:   domain.ResourceCPU,
-		SourceDir:  "/tmp/src",
-	}
-	run := domain.NewQueuedRun("id-1", spec, now)
-
-	id, err := st.CreateRun(ctx, spec, run)
-	if err != nil || id != "id-1" {
-		t.Fatalf("CreateRun() = (%q, %v), want (id-1, nil)", id, err)
-	}
-
-	// Repeating the exact same RequestKey + Spec returns the original ID.
-	dupID, err := st.CreateRun(ctx, spec, domain.NewQueuedRun("id-2", spec, now))
-	if err != nil || dupID != "id-1" {
-		t.Fatalf("idempotent retry = (%q, %v), want (id-1, nil)", dupID, err)
-	}
-
-	// Reusing RequestKey with a changed Spec fails with ErrRequestKeyConflict.
-	changed := spec
-	changed.Title = "Different title"
-	if _, err := st.CreateRun(ctx, changed, domain.NewQueuedRun("id-3", changed, now)); !errors.Is(err, domain.ErrRequestKeyConflict) {
-		t.Fatalf("conflicting RequestKey error = %v, want ErrRequestKeyConflict", err)
-	}
-
-	// Optimistic lock CAS succeeds once and rejects stale RowVersion.
-	loaded, _, err := st.GetRun(ctx, "id-1")
-	if err != nil {
-		t.Fatalf("GetRun() error = %v", err)
-	}
-	stale := loaded
-
-	loaded.State = domain.StateRunning
-	updated, err := st.UpdateRunCAS(ctx, loaded)
-	if err != nil {
+	run := mustCreate(t, st, "id-1")
+	run.AddEvent(contractTime, "accepted")
+	if _, err := st.UpdateRunCAS(testContext(t), run); err != nil {
 		t.Fatalf("UpdateRunCAS() error = %v", err)
 	}
-	if updated.RowVersion != 2 {
-		t.Errorf("RowVersion = %d, want 2", updated.RowVersion)
-	}
 
-	stale.State = domain.StateCancelled
-	if _, err := st.UpdateRunCAS(ctx, stale); !errors.Is(err, domain.ErrOptimisticLock) {
-		t.Fatalf("stale CAS error = %v, want ErrOptimisticLock", err)
+	queued, err := st.ListQueued(testContext(t))
+	if err != nil {
+		t.Fatalf("ListQueued() error = %v", err)
 	}
+	requireIDs(t, "ListQueued()", queued, "id-1")
+	queued[0].Events[0] = domain.Event{Message: "changed by caller"}
 
-	// Missing run returns ErrNotFound.
-	if _, _, err := st.GetRun(ctx, "does-not-exist"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("missing GetRun error = %v, want ErrNotFound", err)
+	if got, _ := mustGet(t, st, "id-1"); got.Events[0].Message != "accepted" {
+		t.Fatalf("stored event = %q, want callers to receive a copy", got.Events[0].Message)
 	}
 }

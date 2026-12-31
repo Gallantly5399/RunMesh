@@ -9,7 +9,7 @@ All endpoints bind to localhost (`127.0.0.1` / `localhost` / `::1`) only. Reques
 | `GET /` | Optional built React web console (when `-web-dir` contains `index.html`) | `200 OK` |
 | `GET /api/health` | Liveness probe returning `{"status":"ok"}` | `200 OK` |
 | `POST /api/runs` | Validate and enqueue an experiment run idempotently by `requestKey` | `202 Accepted` |
-| `GET /api/runs` | List all runs ordered newest-first | `200 OK` |
+| `GET /api/runs` | List up to 200 of the most recent runs, ordered newest-first | `200 OK` |
 | `GET /api/runs/{id}` | Fetch one run with its events and captured logs | `200 OK` |
 
 ## Example: Submit a Local Run
