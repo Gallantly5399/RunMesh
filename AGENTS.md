@@ -21,10 +21,9 @@
 
 ## Verification Gate
 Before finishing any Go change or committing on a branch:
-1. Run `gofmt -s -w .` and verify `gofmt -l .` returns empty.
-2. Run `go vet ./...` with zero warnings.
-3. Run `go test -race ./...` with all tests passing.
-4. Verify `git status` and `git diff` contain only intended, English-only changes on a non-`main` branch.
+1. Run `make fmt`.
+2. Run `make check` until it passes. It needs a `.env` file (copy `.env.example`) and a running database (`make db-up`).
+3. Verify `git status` and `git diff` contain only intended, English-only changes on a non-`main` branch.
 
 ## Documentation (Diátaxis)
 Use a flat `docs/<topic>.md` layout with a `docs/README.md` index grouped by Diátaxis quadrant (create each file only when its content exists; introduce a subdirectory only when a topic grows into a multi-file series):
